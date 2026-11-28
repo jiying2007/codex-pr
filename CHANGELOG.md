@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.4.22
+
+- Adopt immutable Safe Core 4.18.16 (`356f1d6871a58ff5c419d67d8c939a8c17e3a1db`) and its exact runtime digest `10b8c8faeb096073620171f5ac5769264b605372a597d0af761e4d02f897953a`.
+- Preserve the merged target-ref readback and contiguous MR/pipeline identity checks. Keep the zero-model default and existing provider-native authorization boundaries.
+
 ## 5.4.21
 
 - Adopt exact immutable Core 4.18.15 (runtime digest `9331f48aa1e943293a5d89371df68bb3d688937cf62c5b90442bdca5c128e39d`), synchronizing shared workflow pins and policy schema URL with the product contract. This release aligns the active Family runtime without changing Change's zero-model default, authorization or provider behavior.
