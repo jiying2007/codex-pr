@@ -1,5 +1,10 @@
 # Changelog
 
+## 5.4.23
+
+- Adopt immutable Safe Core 4.18.17 (`d5912e79a972406125d5f8b7196b2f25bcfca4b4`) and its verified runtime digest `5e460dce9164dd1d54e9cdcfdbab5d911dfd788d0633539a0b70900f3553e3d7`.
+- Keep the established target-ref and pipeline identity checks, zero-model default and provider authorization boundary unchanged.
+
 ## 5.4.22
 
 - Adopt immutable Safe Core 4.18.16 (`356f1d6871a58ff5c419d67d8c939a8c17e3a1db`) and its exact runtime digest `10b8c8faeb096073620171f5ac5769264b605372a597d0af761e4d02f897953a`.
