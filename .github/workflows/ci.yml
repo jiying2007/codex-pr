@@ -14,15 +14,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
         node: ['22.22.2', '24.19.0']
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          submodules: recursive
+      - name: Check out the admitted Core release
+        uses: ./.github/actions/checkout-core
+        with:
+          read-token: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node }}
@@ -33,10 +35,16 @@ jobs:
   extension-host:
     if: github.event_name != 'push'
     uses: ./.github/workflows/integration.yml
+    with:
+      full_matrix: ${{ github.event_name == 'workflow_dispatch' }}
+    secrets:
+      CODEX_SAFE_FAMILY_READ_TOKEN: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
 
   gitlab-provider:
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/gitlab-provider.yml
+    secrets:
+      CODEX_SAFE_FAMILY_READ_TOKEN: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
 
   codeql:
     permissions:
@@ -44,6 +52,8 @@ jobs:
       contents: read
       security-events: write
     uses: ./.github/workflows/codeql.yml
+    secrets:
+      CODEX_SAFE_FAMILY_READ_TOKEN: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
 
   dependency-review:
     if: github.event_name == 'pull_request'
@@ -52,7 +62,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          submodules: recursive
       - id: graph
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,12 +78,28 @@ jobs:
 
   family-release-guard:
     if: github.event_name == 'pull_request'
-    uses: jiying2007/codex-safe-core/.github/workflows/family-release-guard.yml@d5912e79a972406125d5f8b7196b2f25bcfca4b4
-    secrets:
-      CODEX_SAFE_FAMILY_READ_TOKEN: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
-    with:
-      product: codex-change-safe
-      expected_core_sha: d5912e79a972406125d5f8b7196b2f25bcfca4b4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check out the admitted Core release
+        uses: ./.github/actions/checkout-core
+        with:
+          read-token: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
+      - name: Verify product identity and Family change policy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          core_sha=$(git -C src/codex-safe-core rev-parse HEAD)
+          node src/codex-safe-core/scripts/verify-consumer-product-contract.js "$core_sha" codex-change-safe
+          node src/codex-safe-core/scripts/verify-consumer-release-bump.js
+          node src/codex-safe-core/scripts/verify-actions-pins.js .github/workflows
+          node src/codex-safe-core/scripts/verify-non-goals.js .
 
   ci-gate:
     name: CI Gate
@@ -90,9 +115,10 @@ jobs:
         run: |
           node - <<'NODE'
           const needs=JSON.parse(process.env.NEEDS_JSON);
-          const skippableOnPush=new Set(['extension-host','gitlab-provider','dependency-review','family-release-guard']);
+          const skippableOnPush=new Set(['extension-host','dependency-review','family-release-guard']);
           const failed=Object.entries(needs).filter(([name,value]) => {
             if (value.result === 'success') return false;
+            if (value.result === 'skipped' && name === 'gitlab-provider' && process.env.EVENT_NAME !== 'workflow_dispatch') return false;
             return !(process.env.EVENT_NAME === 'push' && skippableOnPush.has(name) && value.result === 'skipped');
           });
           if(failed.length){

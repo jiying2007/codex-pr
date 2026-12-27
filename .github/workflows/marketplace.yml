@@ -154,7 +154,7 @@ jobs:
   receipt:
     needs: publish
     if: ${{ needs.publish.result == 'success' && needs.publish.outputs.published == 'true' }}
-    uses: jiying2007/codex-safe-core/.github/workflows/distribution-receipt.yml@d5912e79a972406125d5f8b7196b2f25bcfca4b4
+    uses: ./.github/workflows/distribution-receipt.yml
     with:
       product_id: codex-change-safe
       product_version: ${{ needs.publish.outputs.version }}
