@@ -1,14 +1,13 @@
 name: Release v5
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 permissions: { contents: read }
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   validate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -19,19 +18,21 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          submodules: recursive
+      - name: Check out the admitted Core release
+        uses: ./.github/actions/checkout-core
+        with:
+          read-token: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: { node-version: '22.22.2', cache: npm }
       - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
-        env: { BEFORE: '${{ github.event.before }}' }
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version"); tag="v${version}"; publish=true
-          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && ! "$BEFORE" =~ ^0+$ ]]; then
-            previous=$(git show "${BEFORE}:package.json" 2>/dev/null | node -e "let s='';process.stdin.on('data',c=>s+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(s).version||'')}catch{}})" || true)
-            if [ "$previous" = "$version" ] && git ls-remote --exit-code --refs origin "refs/tags/${tag}" >/dev/null 2>&1; then publish=false; fi
-          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then publish=false; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"; echo "tag=$tag" >> "$GITHUB_OUTPUT"; echo "publish=$publish" >> "$GITHUB_OUTPUT"
       - if: steps.version.outputs.publish == 'true'
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run ci
@@ -45,7 +46,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          submodules: recursive
+      - name: Check out the admitted Core release
+        uses: ./.github/actions/checkout-core
+        with:
+          read-token: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: { node-version: '22.22.2', cache: npm }
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -57,8 +61,15 @@ jobs:
         run: xvfb-run -a npm run test:integration
       - if: runner.os != 'Linux'
         run: npm run test:integration
+  gitlab-provider:
+    needs: validate
+    if: needs.validate.outputs.publish == 'true'
+    uses: ./.github/workflows/gitlab-provider.yml
+    secrets:
+      CODEX_SAFE_FAMILY_READ_TOKEN: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
+
   release:
-    needs: [validate, extension-host]
+    needs: [validate, extension-host, gitlab-provider]
     if: needs.validate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions: { contents: write, id-token: write, attestations: write }
@@ -67,7 +78,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-          submodules: recursive
+      - name: Check out the admitted Core release
+        uses: ./.github/actions/checkout-core
+        with:
+          read-token: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: { node-version: '22.22.2', cache: npm }
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -79,7 +93,7 @@ jobs:
           CI_RUN_ID: ${{ github.run_id }}
           CI_RUN_ATTEMPT: ${{ github.run_attempt }}
           CI_EVENT: ${{ github.event_name }}
-          CI_SUITES: ci,extension-host-linux-windows-macos,package
+          CI_SUITES: ci,extension-host-linux-windows-macos,gitlab-provider-matrix,package
         run: node src/codex-safe-core/scripts/generate-consumer-ci-receipt.js --output CONSUMER_CI_RECEIPT.json
       - name: Verify VSIX and generate evidence
         shell: bash

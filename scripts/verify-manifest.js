@@ -25,9 +25,13 @@
     assert.equal(matches.length, 1, 'expected exactly one ' + name + ' step');
     return matches[0];
   }
-  assert.ok(action('actions/checkout').includes('submodules: recursive'), 'canonical Core must be checked out');
+  assert.ok(action('actions/checkout').includes('persist-credentials: false'), 'consumer checkout must not persist credentials');
+  const coreCheckout = steps.find(lines => lines.includes('uses: ./.github/actions/checkout-core'));
+  assert.ok(coreCheckout?.includes('read-token: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}'), 'canonical private Core must use the local admitted checkout');
   assert.ok(action('actions/setup-node').includes("node-version: '24.19.0'"), 'SARIF gate must use supported Node 24.19.0');
   const analyze = action('github/codeql-action/analyze');
+  assert.ok(analyze.includes('upload-database: false'), 'do not upload a database that could contain private source');
+  assert.ok(action('github/codeql-action/init').includes('- src/codex-safe-core'), 'exclude private Core from public CodeQL analysis');
   assert.ok(analyze.includes('output: codeql-results'), 'analyze must produce the gated report directory');
   assert.ok(analyze.includes('upload: always'), 'GitHub code scanning upload must stay enabled');
   const findings = steps.filter(lines => lines.includes('run: node ' + helper + ' codeql-results'));
