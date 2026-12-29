@@ -5,9 +5,6 @@ on:
       full_matrix:
         type: boolean
         default: false
-    secrets:
-      CODEX_SAFE_FAMILY_READ_TOKEN:
-        required: false
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,8 +22,6 @@ jobs:
           persist-credentials: false
       - name: Check out the admitted Core release
         uses: ./.github/actions/checkout-core
-        with:
-          read-token: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: { node-version: '22.22.2', cache: npm }
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -48,8 +43,6 @@ jobs:
           persist-credentials: false
       - name: Check out the admitted Core release
         uses: ./.github/actions/checkout-core
-        with:
-          read-token: ${{ secrets.CODEX_SAFE_FAMILY_READ_TOKEN }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with: { node-version: '22.22.2', cache: npm }
       - run: npm ci --ignore-scripts --no-audit --no-fund
